@@ -1,0 +1,6 @@
+{
+  "name": "E.ROBOT",
+  "description": "Premium automated trading terminal with MT5 integration, risk management, and AI trend quality analysis",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
