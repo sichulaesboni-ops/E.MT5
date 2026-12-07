@@ -1,18 +1,71 @@
 package com.example
 
+import android.content.Context
+import android.content.Intent
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import com.google.firebase.Firebase
-import com.google.firebase.appcheck.appCheck
+import com.google.firebase.FirebaseApp
+import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
+import com.google.firebase.appcheck.recaptcha.RecaptchaAppCheckProviderFactory
 import com.example.ui.components.TradingDashboard
 import com.example.ui.theme.ERobotTheme
 import com.example.viewmodel.TradingViewModel
+
+private const val TAG = "AppCheckInit"
+private const val DEBUG_TOKEN_EXTRA = "FIREBASE_APPCHECK_DEBUG_TOKEN"
+private const val DEBUG_STORE_PREFIX = "com.google.firebase.appcheck.debug.store."
+private const val DEBUG_SECRET_KEY = "com.google.firebase.appcheck.debug.DEBUG_SECRET"
+private const val RECAPTCHA_SITE_KEY_RES = "recaptcha_site_key"
+
+fun configureAppCheck(context: Context, intent: Intent?) {
+    try {
+        if (FirebaseApp.getApps(context).isEmpty()) {
+            FirebaseApp.initializeApp(context)
+        }
+
+        if (BuildConfig.DEBUG) {
+            val debugToken = intent?.getStringExtra(DEBUG_TOKEN_EXTRA)
+            if (!debugToken.isNullOrEmpty()) {
+                val persistenceKey = com.google.firebase.FirebaseApp.getInstance().persistenceKey
+                val prefs = context.getSharedPreferences(
+                    "$DEBUG_STORE_PREFIX$persistenceKey",
+                    Context.MODE_PRIVATE
+                )
+                prefs.edit()
+                    .putString(DEBUG_SECRET_KEY, debugToken)
+                    .commit()
+                Log.d(TAG, "App Check debug secret configured successfully.")
+            } else {
+                Log.w(TAG, "No debug token found in Intent extra.")
+            }
+
+            FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
+                DebugAppCheckProviderFactory.getInstance()
+            )
+            Log.d(TAG, "DebugAppCheckProviderFactory installed.")
+        } else {
+            val resId = context.resources.getIdentifier(RECAPTCHA_SITE_KEY_RES, "string", context.packageName)
+            if (resId != 0) {
+                val siteKey = context.getString(resId)
+                if (siteKey.isNotBlank()) {
+                    FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
+                        RecaptchaAppCheckProviderFactory.getInstance(siteKey)
+                    )
+                    Log.d(TAG, "RecaptchaAppCheckProviderFactory installed.")
+                }
+            }
+        }
+    } catch (e: Exception) {
+        Log.e(TAG, "Failed to initialize Firebase App Check", e)
+    }
+}
 
 class MainActivity : ComponentActivity() {
     private val viewModel: TradingViewModel by viewModels()
@@ -21,13 +74,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        try {
-            Firebase.appCheck.installAppCheckProviderFactory(
-                DebugAppCheckProviderFactory.getInstance()
-            )
-        } catch (e: Exception) {
-            // App check fallback
-        }
+        // STEP 1: Configure App Check with launch intent before any UI or Firebase operations
+        configureAppCheck(this, intent)
 
         setContent {
             ERobotTheme {
@@ -59,11 +107,8 @@ class MainActivity : ComponentActivity() {
                     onTimeframeSelected = { viewModel.updateSelectedTimeframe(it) },
                     onUpdateRisk = { viewModel.updateRiskSettings(it) },
                     onUpdateMt5 = { s, l, p -> viewModel.updateMt5Account(s, l, p) },
-                    onStartBot = { viewModel.startBot() },
-                    onStopBot = { viewModel.stopBot() },
-                    onCheckQuality = { viewModel.checkAiQuality() },
-                    onOpenOrder = { viewModel.openManualOrder() },
-                    onCloseAll = { viewModel.closeAllOrders() }
+                    onDisconnectMt5 = { viewModel.disconnectMt5() },
+                    onToggleBot = { viewModel.toggleBot(it) }
                 )
             }
         }

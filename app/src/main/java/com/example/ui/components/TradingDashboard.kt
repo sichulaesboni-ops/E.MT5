@@ -9,9 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -48,11 +46,8 @@ fun TradingDashboard(
     onTimeframeSelected: (String) -> Unit,
     onUpdateRisk: (RiskSettings) -> Unit,
     onUpdateMt5: (String, String, String) -> Unit,
-    onStartBot: () -> Unit,
-    onStopBot: () -> Unit,
-    onCheckQuality: () -> Unit,
-    onOpenOrder: () -> Unit,
-    onCloseAll: () -> Unit
+    onDisconnectMt5: () -> Unit,
+    onToggleBot: (Boolean) -> Unit
 ) {
     var serverInput by remember(account.server) { mutableStateOf(account.server) }
     var loginInput by remember(account.login) { mutableStateOf(account.login) }
@@ -92,13 +87,17 @@ fun TradingDashboard(
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
                                 Text("E.ROBOT", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = TerminalTextPrimary, fontFamily = FontFamily.Monospace)
-                                Text("TREND TRADING TERMINAL", fontSize = 10.sp, color = TerminalTextSecondary, fontFamily = FontFamily.Monospace)
+                                Text("AUTONOMOUS TRADING TERMINAL", fontSize = 10.sp, color = TerminalTextSecondary, fontFamily = FontFamily.Monospace)
                             }
                         }
 
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            BadgeTag(label = "MT5: CONNECTED", color = TerminalGreen)
-                            BadgeTag(label = "Latency: 12ms", color = TerminalBlue)
+                            if (account.isConnected) {
+                                BadgeTag(label = "MT5: CONNECTED", color = TerminalGreen)
+                                BadgeTag(label = "Latency: ${account.latencyMs}ms", color = TerminalBlue)
+                            } else {
+                                BadgeTag(label = "MT5: DISCONNECTED", color = TerminalRed)
+                            }
                         }
                     }
 
@@ -110,10 +109,10 @@ fun TradingDashboard(
                         contentColor = TerminalTextPrimary,
                         edgePadding = 0.dp
                     ) {
-                        Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Dashboard") })
-                        Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("MT5 & Risk") })
-                        Tab(selected = selectedTab == 2, onClick = { selectedTab = 2 }, text = { Text("Chart & AI") })
-                        Tab(selected = selectedTab == 3, onClick = { selectedTab = 3 }, text = { Text("History") })
+                        Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Home / Live", fontFamily = FontFamily.Monospace) })
+                        Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("MT5 / MT4", fontFamily = FontFamily.Monospace) })
+                        Tab(selected = selectedTab == 2, onClick = { selectedTab = 2 }, text = { Text("Risk Rules", fontFamily = FontFamily.Monospace) })
+                        Tab(selected = selectedTab == 3, onClick = { selectedTab = 3 }, text = { Text("Trade History", fontFamily = FontFamily.Monospace) })
                     }
                 }
             }
@@ -121,168 +120,65 @@ fun TradingDashboard(
         containerColor = TerminalBackground
     ) { paddingVals ->
         Box(modifier = Modifier.fillMaxSize().padding(paddingVals)) {
-            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                val isWide = maxWidth >= 900.dp
-
-                if (isWide) {
-                    Row(
-                        modifier = Modifier.fillMaxSize().padding(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Mt5ConnectionPanel(
-                                server = serverInput,
-                                onServerChange = { serverInput = it },
-                                login = loginInput,
-                                onLoginChange = { loginInput = it },
-                                pass = passInput,
-                                onPassChange = { passInput = it },
-                                onConnect = { onUpdateMt5(serverInput, loginInput, passInput) }
-                            )
-
-                            RiskManagementPanel(
-                                lotSize = lotSizeInput,
-                                onLotChange = { lotSizeInput = it },
-                                riskPct = riskPercentInput,
-                                onRiskPctChange = { riskPercentInput = it },
-                                sl = slInput,
-                                onSlChange = { slInput = it },
-                                tp = tpInput,
-                                onTpChange = { tpInput = it },
-                                maxLoss = maxLossInput,
-                                onMaxLossChange = { maxLossInput = it },
-                                minQual = minQualityInput,
-                                onMinQualChange = { minQualityInput = it },
-                                onSave = {
-                                    onUpdateRisk(RiskSettings(lotSizeInput, riskPercentInput, slInput, tpInput, maxLossInput, minQualityInput))
-                                }
-                            )
-                        }
-
-                        Column(
-                            modifier = Modifier
-                                .weight(1.8f)
-                                .fillMaxHeight()
-                                .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            SymbolAiPanel(
-                                selectedSymbol = selectedSymbol,
-                                selectedTimeframe = selectedTimeframe,
-                                trendScore = trendScore,
-                                trendStatus = trendStatus,
-                                isCheckingQuality = isCheckingQuality,
-                                aiAnalysisText = aiAnalysisText,
-                                candles = candles,
-                                onSymbolSelected = onSymbolSelected,
-                                onTimeframeSelected = onTimeframeSelected,
-                                onCheckQuality = onCheckQuality
-                            )
-
-                            TradeHistoryPanel(trades = trades)
-                        }
-
-                        Column(
-                            modifier = Modifier
-                                .weight(0.9f)
-                                .fillMaxHeight()
-                                .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            ActionButtonsPanel(
-                                isBotActive = isBotActive,
-                                onStartBot = onStartBot,
-                                onStopBot = onStopBot,
-                                onCheckQuality = onCheckQuality,
-                                onOpenOrder = onOpenOrder,
-                                onCloseAll = onCloseAll
-                            )
-                        }
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(12.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                when (selectedTab) {
+                    0 -> {
+                        HomeExecutionScreen(
+                            account = account,
+                            selectedSymbol = selectedSymbol,
+                            selectedTimeframe = selectedTimeframe,
+                            trendScore = trendScore,
+                            trendStatus = trendStatus,
+                            isBotActive = isBotActive,
+                            isCheckingQuality = isCheckingQuality,
+                            aiAnalysisText = aiAnalysisText,
+                            candles = candles,
+                            onSymbolSelected = onSymbolSelected,
+                            onTimeframeSelected = onTimeframeSelected,
+                            onToggleBot = onToggleBot,
+                            onNavigateToMt5 = { selectedTab = 1 }
+                        )
                     }
-                } else {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(12.dp)
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        when (selectedTab) {
-                            0 -> {
-                                SymbolAiPanel(
-                                    selectedSymbol = selectedSymbol,
-                                    selectedTimeframe = selectedTimeframe,
-                                    trendScore = trendScore,
-                                    trendStatus = trendStatus,
-                                    isCheckingQuality = isCheckingQuality,
-                                    aiAnalysisText = aiAnalysisText,
-                                    candles = candles,
-                                    onSymbolSelected = onSymbolSelected,
-                                    onTimeframeSelected = onTimeframeSelected,
-                                    onCheckQuality = onCheckQuality
-                                )
-                                ActionButtonsPanel(
-                                    isBotActive = isBotActive,
-                                    onStartBot = onStartBot,
-                                    onStopBot = onStopBot,
-                                    onCheckQuality = onCheckQuality,
-                                    onOpenOrder = onOpenOrder,
-                                    onCloseAll = onCloseAll
-                                )
-                                TradeHistoryPanel(trades = trades)
+                    1 -> {
+                        Mt5ConnectionScreen(
+                            account = account,
+                            server = serverInput,
+                            onServerChange = { serverInput = it },
+                            login = loginInput,
+                            onLoginChange = { loginInput = it },
+                            pass = passInput,
+                            onPassChange = { passInput = it },
+                            onConnect = { onUpdateMt5(serverInput, loginInput, passInput) },
+                            onDisconnect = onDisconnectMt5
+                        )
+                    }
+                    2 -> {
+                        RiskManagementScreen(
+                            lotSize = lotSizeInput,
+                            onLotChange = { lotSizeInput = it },
+                            riskPct = riskPercentInput,
+                            onRiskPctChange = { riskPercentInput = it },
+                            sl = slInput,
+                            onSlChange = { slInput = it },
+                            tp = tpInput,
+                            onTpChange = { tpInput = it },
+                            maxLoss = maxLossInput,
+                            onMaxLossChange = { maxLossInput = it },
+                            minQual = minQualityInput,
+                            onMinQualChange = { minQualityInput = it },
+                            onSave = {
+                                onUpdateRisk(RiskSettings(lotSizeInput, riskPercentInput, slInput, tpInput, maxLossInput, minQualityInput))
                             }
-                            1 -> {
-                                Mt5ConnectionPanel(
-                                    server = serverInput,
-                                    onServerChange = { serverInput = it },
-                                    login = loginInput,
-                                    onLoginChange = { loginInput = it },
-                                    pass = passInput,
-                                    onPassChange = { passInput = it },
-                                    onConnect = { onUpdateMt5(serverInput, loginInput, passInput) }
-                                )
-                                RiskManagementPanel(
-                                    lotSize = lotSizeInput,
-                                    onLotChange = { lotSizeInput = it },
-                                    riskPct = riskPercentInput,
-                                    onRiskPctChange = { riskPercentInput = it },
-                                    sl = slInput,
-                                    onSlChange = { slInput = it },
-                                    tp = tpInput,
-                                    onTpChange = { tpInput = it },
-                                    maxLoss = maxLossInput,
-                                    onMaxLossChange = { maxLossInput = it },
-                                    minQual = minQualityInput,
-                                    onMinQualChange = { minQualityInput = it },
-                                    onSave = {
-                                        onUpdateRisk(RiskSettings(lotSizeInput, riskPercentInput, slInput, tpInput, maxLossInput, minQualityInput))
-                                    }
-                                )
-                            }
-                            2 -> {
-                                SymbolAiPanel(
-                                    selectedSymbol = selectedSymbol,
-                                    selectedTimeframe = selectedTimeframe,
-                                    trendScore = trendScore,
-                                    trendStatus = trendStatus,
-                                    isCheckingQuality = isCheckingQuality,
-                                    aiAnalysisText = aiAnalysisText,
-                                    candles = candles,
-                                    onSymbolSelected = onSymbolSelected,
-                                    onTimeframeSelected = onTimeframeSelected,
-                                    onCheckQuality = onCheckQuality
-                                )
-                            }
-                            3 -> {
-                                TradeHistoryPanel(trades = trades)
-                            }
-                        }
+                        )
+                    }
+                    3 -> {
+                        TradeHistoryScreen(trades = trades)
                     }
                 }
             }
@@ -309,7 +205,7 @@ fun BadgeTag(label: String, color: Color) {
 }
 
 @Composable
-fun TerminalPanel(
+fun TerminalCard(
     title: String,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
@@ -336,142 +232,64 @@ fun TerminalPanel(
 }
 
 @Composable
-fun Mt5ConnectionPanel(
-    server: String,
-    onServerChange: (String) -> Unit,
-    login: String,
-    onLoginChange: (String) -> Unit,
-    pass: String,
-    onPassChange: (String) -> Unit,
-    onConnect: () -> Unit
-) {
-    TerminalPanel(title = "MT5 ACCOUNT CONNECTION") {
-        OutlinedTextField(
-            value = server,
-            onValueChange = onServerChange,
-            label = { Text("Server", fontFamily = FontFamily.Monospace) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        OutlinedTextField(
-            value = login,
-            onValueChange = onLoginChange,
-            label = { Text("Login ID", fontFamily = FontFamily.Monospace) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        OutlinedTextField(
-            value = pass,
-            onValueChange = onPassChange,
-            label = { Text("Password", fontFamily = FontFamily.Monospace) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        Button(
-            onClick = onConnect,
-            colors = ButtonDefaults.buttonColors(containerColor = TerminalBlue),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("CONNECT MT5", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-        }
-    }
-}
-
-@Composable
-fun RiskManagementPanel(
-    lotSize: String,
-    onLotChange: (String) -> Unit,
-    riskPct: String,
-    onRiskPctChange: (String) -> Unit,
-    sl: String,
-    onSlChange: (String) -> Unit,
-    tp: String,
-    onTpChange: (String) -> Unit,
-    maxLoss: String,
-    onMaxLossChange: (String) -> Unit,
-    minQual: String,
-    onMinQualChange: (String) -> Unit,
-    onSave: () -> Unit
-) {
-    TerminalPanel(title = "RISK MANAGEMENT") {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedTextField(
-                value = lotSize,
-                onValueChange = onLotChange,
-                label = { Text("Lot Size", fontSize = 11.sp) },
-                modifier = Modifier.weight(1f),
-                singleLine = true
-            )
-            OutlinedTextField(
-                value = riskPct,
-                onValueChange = onRiskPctChange,
-                label = { Text("Risk %", fontSize = 11.sp) },
-                modifier = Modifier.weight(1f),
-                singleLine = true
-            )
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedTextField(
-                value = sl,
-                onValueChange = onSlChange,
-                label = { Text("Stop Loss (pips)", fontSize = 11.sp) },
-                modifier = Modifier.weight(1f),
-                singleLine = true
-            )
-            OutlinedTextField(
-                value = tp,
-                onValueChange = onTpChange,
-                label = { Text("Take Profit", fontSize = 11.sp) },
-                modifier = Modifier.weight(1f),
-                singleLine = true
-            )
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedTextField(
-                value = maxLoss,
-                onValueChange = onMaxLossChange,
-                label = { Text("Max Daily Loss", fontSize = 11.sp) },
-                modifier = Modifier.weight(1f),
-                singleLine = true
-            )
-            OutlinedTextField(
-                value = minQual,
-                onValueChange = onMinQualChange,
-                label = { Text("Min Quality", fontSize = 11.sp) },
-                modifier = Modifier.weight(1f),
-                singleLine = true
-            )
-        }
-        Spacer(modifier = Modifier.height(10.dp))
-        Button(
-            onClick = onSave,
-            colors = ButtonDefaults.buttonColors(containerColor = TerminalBorder),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("UPDATE RISK RULES", fontFamily = FontFamily.Monospace, fontSize = 12.sp)
-        }
-    }
-}
-
-@Composable
-fun SymbolAiPanel(
+fun HomeExecutionScreen(
+    account: Mt5Account,
     selectedSymbol: String,
     selectedTimeframe: String,
     trendScore: Int,
     trendStatus: String,
+    isBotActive: Boolean,
     isCheckingQuality: Boolean,
     aiAnalysisText: String,
     candles: List<com.example.data.Candle>,
     onSymbolSelected: (String) -> Unit,
     onTimeframeSelected: (String) -> Unit,
-    onCheckQuality: () -> Unit
+    onToggleBot: (Boolean) -> Unit,
+    onNavigateToMt5: () -> Unit
 ) {
-    TerminalPanel(title = "SYMBOL & AI TREND QUALITY") {
+    // 1. Premium Quality START and STOP Control Bar on Home Screen
+    TerminalCard(title = "EXECUTION CONTROLS") {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Button(
+                    onClick = { onToggleBot(true) },
+                    colors = ButtonDefaults.buttonColors(containerColor = TerminalGreen),
+                    modifier = Modifier.weight(1f).height(52.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    enabled = !isBotActive && account.isConnected
+                ) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.Black, modifier = Modifier.size(24.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("START", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.Black)
+                }
+
+                Button(
+                    onClick = { onToggleBot(false) },
+                    colors = ButtonDefaults.buttonColors(containerColor = TerminalRed),
+                    modifier = Modifier.weight(1f).height(52.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    enabled = isBotActive
+                ) {
+                    Icon(Icons.Default.Stop, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("STOP", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.White)
+                }
+            }
+
+            Text(
+                text = if (!account.isConnected) "Status: Connect MT5 account in Tab 2 to enable START" else if (isBotActive) "Status: Trading active and executing algorithm" else "Status: Ready. Press START to begin automated trading.",
+                fontSize = 11.sp,
+                color = if (account.isConnected) TerminalTextPrimary else TerminalRed,
+                fontFamily = FontFamily.Monospace
+            )
+        }
+    }
+
+    // 2. Symbol & AI Trend Quality Gauge + Chart
+    TerminalCard(title = "SYMBOL & AI TREND QUALITY") {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -581,8 +399,155 @@ fun SymbolAiPanel(
 }
 
 @Composable
-fun TradeHistoryPanel(trades: List<TradeRecord>) {
-    TerminalPanel(title = "TRADE HISTORY & PERFORMANCE") {
+fun Mt5ConnectionScreen(
+    account: Mt5Account,
+    server: String,
+    onServerChange: (String) -> Unit,
+    login: String,
+    onLoginChange: (String) -> Unit,
+    pass: String,
+    onPassChange: (String) -> Unit,
+    onConnect: () -> Unit,
+    onDisconnect: () -> Unit
+) {
+    TerminalCard(title = "MT5 / MT4 ACCOUNT CONNECTION") {
+        if (account.isConnected) {
+            Column(modifier = Modifier.fillMaxWidth().padding(8.dp)) {
+                Text("Status: Connected to ${account.server}", color = TerminalGreen, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                Text("Account ID: ${account.login}", color = TerminalTextPrimary, fontFamily = FontFamily.Monospace)
+                Text("Latency: ${account.latencyMs}ms", color = TerminalBlue, fontFamily = FontFamily.Monospace)
+                Spacer(modifier = Modifier.height(16.dp))
+                Button(
+                    onClick = onDisconnect,
+                    colors = ButtonDefaults.buttonColors(containerColor = TerminalRed),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("DISCONNECT ACCOUNT", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                }
+            }
+        } else {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text("Enter your MetaTrader 5 or MetaTrader 4 broker server and credentials to enable autonomous algorithmic execution.", fontSize = 12.sp, color = TerminalTextSecondary, fontFamily = FontFamily.Monospace)
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = server,
+                    onValueChange = onServerChange,
+                    label = { Text("Broker Server (e.g. MetaQuotes-Demo)", fontFamily = FontFamily.Monospace) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = login,
+                    onValueChange = onLoginChange,
+                    label = { Text("Account Login ID", fontFamily = FontFamily.Monospace) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = pass,
+                    onValueChange = onPassChange,
+                    label = { Text("Master Password", fontFamily = FontFamily.Monospace) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Button(
+                    onClick = onConnect,
+                    colors = ButtonDefaults.buttonColors(containerColor = TerminalBlue),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("CONNECT & ACTIVATE E.ROBOT", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun RiskManagementScreen(
+    lotSize: String,
+    onLotChange: (String) -> Unit,
+    riskPct: String,
+    onRiskPctChange: (String) -> Unit,
+    sl: String,
+    onSlChange: (String) -> Unit,
+    tp: String,
+    onTpChange: (String) -> Unit,
+    maxLoss: String,
+    onMaxLossChange: (String) -> Unit,
+    minQual: String,
+    onMinQualChange: (String) -> Unit,
+    onSave: () -> Unit
+) {
+    TerminalCard(title = "RISK MANAGEMENT & SAFETY RULES") {
+        Text("Configure parameters for automated stop loss, take profit, and minimum AI quality threshold.", fontSize = 12.sp, color = TerminalTextSecondary, fontFamily = FontFamily.Monospace)
+        Spacer(modifier = Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedTextField(
+                value = lotSize,
+                onValueChange = onLotChange,
+                label = { Text("Lot Size", fontSize = 11.sp) },
+                modifier = Modifier.weight(1f),
+                singleLine = true
+            )
+            OutlinedTextField(
+                value = riskPct,
+                onValueChange = onRiskPctChange,
+                label = { Text("Risk %", fontSize = 11.sp) },
+                modifier = Modifier.weight(1f),
+                singleLine = true
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedTextField(
+                value = sl,
+                onValueChange = onSlChange,
+                label = { Text("Stop Loss (pips)", fontSize = 11.sp) },
+                modifier = Modifier.weight(1f),
+                singleLine = true
+            )
+            OutlinedTextField(
+                value = tp,
+                onValueChange = onTpChange,
+                label = { Text("Take Profit", fontSize = 11.sp) },
+                modifier = Modifier.weight(1f),
+                singleLine = true
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedTextField(
+                value = maxLoss,
+                onValueChange = onMaxLossChange,
+                label = { Text("Max Daily Loss", fontSize = 11.sp) },
+                modifier = Modifier.weight(1f),
+                singleLine = true
+            )
+            OutlinedTextField(
+                value = minQual,
+                onValueChange = onMinQualChange,
+                label = { Text("Min Quality %", fontSize = 11.sp) },
+                modifier = Modifier.weight(1f),
+                singleLine = true
+            )
+        }
+        Spacer(modifier = Modifier.height(14.dp))
+        Button(
+            onClick = onSave,
+            colors = ButtonDefaults.buttonColors(containerColor = TerminalGreen),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("SAVE RISK PARAMETERS", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = Color.Black)
+        }
+    }
+}
+
+@Composable
+fun TradeHistoryScreen(trades: List<TradeRecord>) {
+    TerminalCard(title = "AUTONOMOUS TRADE HISTORY") {
         val total = trades.size
         val wins = trades.count { it.profit > 0 }
         val winRate = if (total > 0) (wins * 100 / total) else 0
@@ -597,36 +562,42 @@ fun TradeHistoryPanel(trades: List<TradeRecord>) {
             StatItem(label = "NET PROFIT", value = "$${String.format("%.2f", netProfit)}", color = if (netProfit >= 0) TerminalGreen else TerminalRed)
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-        Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-            Text("ID", fontSize = 10.sp, color = TerminalTextSecondary, modifier = Modifier.weight(1f), fontFamily = FontFamily.Monospace)
-            Text("SYM", fontSize = 10.sp, color = TerminalTextSecondary, modifier = Modifier.weight(1f), fontFamily = FontFamily.Monospace)
-            Text("LOTS", fontSize = 10.sp, color = TerminalTextSecondary, modifier = Modifier.weight(0.8f), fontFamily = FontFamily.Monospace)
-            Text("PROFIT", fontSize = 10.sp, color = TerminalTextSecondary, modifier = Modifier.weight(1f), fontFamily = FontFamily.Monospace, textAlign = androidx.compose.ui.text.style.TextAlign.End)
-        }
+        if (trades.isEmpty()) {
+            Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                Text("No trades executed yet.\nConnect MT5 and activate E.ROBOT to start trading.", color = TerminalTextSecondary, fontFamily = FontFamily.Monospace, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
+        } else {
+            Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                Text("ID", fontSize = 10.sp, color = TerminalTextSecondary, modifier = Modifier.weight(1f), fontFamily = FontFamily.Monospace)
+                Text("SYM", fontSize = 10.sp, color = TerminalTextSecondary, modifier = Modifier.weight(1f), fontFamily = FontFamily.Monospace)
+                Text("TYPE", fontSize = 10.sp, color = TerminalTextSecondary, modifier = Modifier.weight(0.8f), fontFamily = FontFamily.Monospace)
+                Text("PROFIT", fontSize = 10.sp, color = TerminalTextSecondary, modifier = Modifier.weight(1f), fontFamily = FontFamily.Monospace, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+            }
 
-        Divider(color = TerminalBorder)
+            Divider(color = TerminalBorder)
 
-        trades.take(6).forEach { trade ->
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(trade.id, fontSize = 11.sp, color = TerminalTextPrimary, modifier = Modifier.weight(1f), fontFamily = FontFamily.Monospace)
-                Text(trade.symbol, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TerminalTextPrimary, modifier = Modifier.weight(1f), fontFamily = FontFamily.Monospace)
-                Text("${trade.lots}", fontSize = 11.sp, color = TerminalTextSecondary, modifier = Modifier.weight(0.8f), fontFamily = FontFamily.Monospace)
-                val pColor = if (trade.profit >= 0) TerminalGreen else TerminalRed
-                val sign = if (trade.profit >= 0) "+" else ""
-                Text(
-                    text = "$sign$${String.format("%.2f", trade.profit)}",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = pColor,
-                    modifier = Modifier.weight(1f),
-                    fontFamily = FontFamily.Monospace,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.End
-                )
+            trades.forEach { trade ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(trade.id, fontSize = 11.sp, color = TerminalTextPrimary, modifier = Modifier.weight(1f), fontFamily = FontFamily.Monospace)
+                    Text(trade.symbol, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TerminalTextPrimary, modifier = Modifier.weight(1f), fontFamily = FontFamily.Monospace)
+                    Text(trade.type, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (trade.type == "BUY") TerminalGreen else TerminalRed, modifier = Modifier.weight(0.8f), fontFamily = FontFamily.Monospace)
+                    val pColor = if (trade.profit >= 0) TerminalGreen else TerminalRed
+                    val sign = if (trade.profit >= 0) "+" else ""
+                    Text(
+                        text = "$sign$${String.format("%.2f", trade.profit)}",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = pColor,
+                        modifier = Modifier.weight(1f),
+                        fontFamily = FontFamily.Monospace,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.End
+                    )
+                }
             }
         }
     }
@@ -637,79 +608,5 @@ fun StatItem(label: String, value: String, color: Color = TerminalTextPrimary) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(text = label, fontSize = 9.sp, color = TerminalTextSecondary, fontFamily = FontFamily.Monospace)
         Text(text = value, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = color, fontFamily = FontFamily.Monospace)
-    }
-}
-
-@Composable
-fun ActionButtonsPanel(
-    isBotActive: Boolean,
-    onStartBot: () -> Unit,
-    onStopBot: () -> Unit,
-    onCheckQuality: () -> Unit,
-    onOpenOrder: () -> Unit,
-    onCloseAll: () -> Unit
-) {
-    TerminalPanel(title = "E.ROBOT CONTROLS") {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            Button(
-                onClick = onStartBot,
-                colors = ButtonDefaults.buttonColors(containerColor = TerminalGreen),
-                modifier = Modifier.fillMaxWidth().height(48.dp),
-                shape = RoundedCornerShape(8.dp),
-                enabled = !isBotActive
-            ) {
-                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.Black)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = if (isBotActive) "E.ROBOT ACTIVE" else "START E.ROBOT",
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.Black
-                )
-            }
-
-            Button(
-                onClick = onStopBot,
-                colors = ButtonDefaults.buttonColors(containerColor = TerminalRed),
-                modifier = Modifier.fillMaxWidth().height(48.dp),
-                shape = RoundedCornerShape(8.dp),
-                enabled = isBotActive
-            ) {
-                Icon(Icons.Default.Stop, contentDescription = null, tint = Color.White)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("STOP E.ROBOT", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = Color.White)
-            }
-
-            Button(
-                onClick = onCheckQuality,
-                colors = ButtonDefaults.buttonColors(containerColor = TerminalBlue),
-                modifier = Modifier.fillMaxWidth().height(48.dp),
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Icon(Icons.Default.Refresh, contentDescription = null, tint = Color.White)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("CHECK QUALITY", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = Color.White)
-            }
-
-            OutlinedButton(
-                onClick = onOpenOrder,
-                modifier = Modifier.fillMaxWidth().height(48.dp),
-                shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, TerminalBlue)
-            ) {
-                Text("OPEN ORDER", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = TerminalBlue)
-            }
-
-            Button(
-                onClick = onCloseAll,
-                colors = ButtonDefaults.buttonColors(containerColor = TerminalOrange),
-                modifier = Modifier.fillMaxWidth().height(48.dp),
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color.White)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("CLOSE ALL", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = Color.White)
-            }
-        }
     }
 }
